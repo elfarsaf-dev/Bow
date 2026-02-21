@@ -104,6 +104,36 @@ class WhatsAppBot {
                 await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Waduh error cuy pas download videonya.' });
               }
             }
+
+            if (command === '.tt' || command === '.tiktok') {
+              const url = args[0];
+              if (!url) {
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Masukan link TikTok-nya cuy! Contoh: .tt https://vt.tiktok.com/...' });
+                continue;
+              }
+
+              try {
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Sabar cuy, TikTok lagi diproses...' });
+                const apiUrl = `https://api.ferdev.my.id/downloader/tiktok?link=${encodeURIComponent(url)}&apikey=key-elfs`;
+                const response = await fetch(apiUrl);
+                const result = await response.json();
+
+                if (result.success && result.data?.play) {
+                  const { title, author } = result.data;
+                  const caption = `*TikTok Downloader*\n\n*Deskripsi:* ${title || '-'}\n*Nickname:* ${author.nickname}\n*Username:* @${author.unique_id}\n\nSedang mengirim video...`;
+                  
+                  await this.sock?.sendMessage(msg.key.remoteJid!, { 
+                    video: { url: result.data.play },
+                    caption: caption
+                  });
+                } else {
+                  await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Gagal ambil video TikTok cuy. Coba cek link-nya lagi.' });
+                }
+              } catch (e) {
+                console.error('Error TikTok Downloader:', e);
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Waduh error cuy pas download TikTok-nya.' });
+              }
+            }
           }
         }
       }
