@@ -65,9 +65,44 @@ class WhatsAppBot {
         for (const msg of m.messages) {
           if (!msg.key.fromMe && msg.message) {
             const text = msg.message.conversation || msg.message.extendedTextMessage?.text;
-            if (text && text.toLowerCase() === 'ping') {
+            if (!text) continue;
+
+            const args = text.trim().split(/ +/);
+            const command = args.shift()?.toLowerCase();
+
+            if (command === 'ping') {
               console.log('replying to', msg.key.remoteJid);
               await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'pong!' });
+            }
+
+            if (command === '.yt') {
+              const url = args[0];
+              if (!url) {
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Masukan link YouTube-nya cuy! Contoh: .yt https://youtube.com/watch?v=...' });
+                continue;
+              }
+
+              try {
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Sabar cuy, lagi diproses...' });
+                const apiUrl = `https://api.ferdev.my.id/downloader/ytmp4?link=${encodeURIComponent(url)}&apikey=key-elfs`;
+                const response = await fetch(apiUrl);
+                const result = await response.json();
+
+                if (result.success && result.data?.dlink) {
+                  const { title, duration, author } = result.data.metadata;
+                  const caption = `*YouTube Downloader*\n\n*Judul:* ${title}\n*Durasi:* ${duration.timestamp}\n*Channel:* ${author}\n\nSedang mengirim video...`;
+                  
+                  await this.sock?.sendMessage(msg.key.remoteJid!, { 
+                    video: { url: result.data.dlink },
+                    caption: caption
+                  });
+                } else {
+                  await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Gagal ambil video cuy. Pastikan link-nya bener ya.' });
+                }
+              } catch (e) {
+                console.error('Error YT Downloader:', e);
+                await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Waduh error cuy pas download videonya.' });
+              }
             }
           }
         }
