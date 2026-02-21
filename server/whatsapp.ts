@@ -1,5 +1,6 @@
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
+import { storage } from './storage';
 
 export type BotState = "connecting" | "connected" | "qr" | "disconnected";
 
@@ -82,6 +83,13 @@ class WhatsAppBot {
                 continue;
               }
 
+              const sender = msg.key.remoteJid!;
+              const user = await storage.getUser(sender);
+              if (!user?.isPremium && (user?.downloadCount || 0) >= 10) {
+                await this.sock?.sendMessage(sender, { text: 'Limit download free kamu sudah habis cuy (maks 10). Upgrade ke Premium buat unlimited!' });
+                continue;
+              }
+
               try {
                 await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Sabar cuy, lagi diproses...' });
                 const apiUrl = `https://api.ferdev.my.id/downloader/ytmp4?link=${encodeURIComponent(url)}&apikey=key-elfs`;
@@ -96,6 +104,7 @@ class WhatsAppBot {
                     video: { url: result.data.dlink },
                     caption: caption
                   });
+                  await storage.incrementDownload(sender);
                 } else {
                   await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Gagal ambil video cuy. Pastikan link-nya bener ya.' });
                 }
@@ -109,6 +118,13 @@ class WhatsAppBot {
               const url = args[0];
               if (!url) {
                 await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Masukan link TikTok-nya cuy! Contoh: .tt https://vt.tiktok.com/...' });
+                continue;
+              }
+
+              const sender = msg.key.remoteJid!;
+              const user = await storage.getUser(sender);
+              if (!user?.isPremium && (user?.downloadCount || 0) >= 10) {
+                await this.sock?.sendMessage(sender, { text: 'Limit download free kamu sudah habis cuy (maks 10). Upgrade ke Premium buat unlimited!' });
                 continue;
               }
 
@@ -126,6 +142,7 @@ class WhatsAppBot {
                     video: { url: result.data.play },
                     caption: caption
                   });
+                  await storage.incrementDownload(sender);
                 } else {
                   await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'Gagal ambil video TikTok cuy. Coba cek link-nya lagi.' });
                 }

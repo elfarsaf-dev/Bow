@@ -3,6 +3,7 @@ import type { Server } from "http";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { waBot } from "./whatsapp";
+import { storage } from "./storage";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -10,6 +11,26 @@ export async function registerRoutes(
 ): Promise<Server> {
   // Start the bot in the background
   waBot.start().catch(console.error);
+
+  app.get("/api/users", async (req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      res.json(allUsers);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.patch("/api/users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { isPremium } = req.body;
+      const user = await storage.updateUser(id, { isPremium });
+      res.json(user);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update user" });
+    }
+  });
 
   app.get(api.bot.status.path, async (req, res) => {
     res.json(waBot.status);
