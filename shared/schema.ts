@@ -1,18 +1,19 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const botStatusSchema = z.object({
+  state: z.enum(["connecting", "connected", "qr", "disconnected"]),
+  qr: z.string().optional(),
+  user: z.object({
+    id: z.string(),
+    name: z.string().optional(),
+  }).optional(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export type BotStatus = z.infer<typeof botStatusSchema>;
+
+export const sendMessageSchema = z.object({
+  number: z.string().min(1, "Number is required"),
+  message: z.string().min(1, "Message is required"),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export type SendMessageRequest = z.infer<typeof sendMessageSchema>;

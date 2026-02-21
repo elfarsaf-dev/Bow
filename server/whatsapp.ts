@@ -1,0 +1,95 @@
+import { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers } from '@whiskeysockets/baileys';
+import QRCode from 'qrcode';
+
+export type BotState = "connecting" | "connected" | "qr" | "disconnected";
+
+export interface BotStatus {
+  state: BotState;
+  qr?: string;
+  user?: { id: string; name?: string };
+}
+
+class WhatsAppBot {
+  private sock: ReturnType<typeof makeWASocket> | null = null;
+  public status: BotStatus = { state: 'disconnected' };
+  
+  async start() {
+    const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
+
+    this.status.state = 'connecting';
+    this.sock = makeWASocket({
+      auth: state,
+      printQRInTerminal: true,
+      browser: Browsers.macOS('Desktop'),
+    });
+
+    this.sock.ev.on('creds.update', saveCreds);
+
+    this.sock.ev.on('connection.update', async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+      
+      if (qr) {
+        try {
+          this.status.qr = await QRCode.toDataURL(qr);
+        } catch (e) {
+          console.error("Failed to generate QR data URL", e);
+        }
+        this.status.state = 'qr';
+      }
+
+      if (connection === 'close') {
+        const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
+        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        console.log('connection closed due to ', lastDisconnect?.error, ', reconnecting ', shouldReconnect);
+        
+        this.status.state = 'disconnected';
+        this.status.qr = undefined;
+        this.status.user = undefined;
+
+        if (shouldReconnect) {
+          this.start();
+        }
+      } else if (connection === 'open') {
+        console.log('opened connection');
+        this.status.state = 'connected';
+        this.status.qr = undefined;
+        this.status.user = {
+          id: this.sock?.user?.id || '',
+          name: this.sock?.user?.name || '',
+        };
+      }
+    });
+
+    this.sock.ev.on('messages.upsert', async (m) => {
+      if (m.type === 'notify') {
+        for (const msg of m.messages) {
+          if (!msg.key.fromMe && msg.message) {
+            const text = msg.message.conversation || msg.message.extendedTextMessage?.text;
+            if (text && text.toLowerCase() === 'ping') {
+              console.log('replying to', msg.key.remoteJid);
+              await this.sock?.sendMessage(msg.key.remoteJid!, { text: 'pong!' });
+            }
+          }
+        }
+      }
+    });
+  }
+
+  async sendMessage(number: string, message: string) {
+    if (this.status.state !== 'connected' || !this.sock) {
+      throw new Error("Bot is not connected");
+    }
+    const jid = number.includes('@s.whatsapp.net') ? number : `${number}@s.whatsapp.net`;
+    await this.sock.sendMessage(jid, { text: message });
+  }
+
+  async logout() {
+    if (this.sock) {
+      await this.sock.logout();
+      this.status = { state: 'disconnected' };
+      this.sock = null;
+    }
+  }
+}
+
+export const waBot = new WhatsAppBot();
