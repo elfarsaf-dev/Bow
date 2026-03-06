@@ -21,7 +21,10 @@ class WhatsAppBot {
     this.sock = makeWASocket({
       auth: state,
       printQRInTerminal: true,
-      browser: Browsers.macOS('Desktop'),
+      browser: Browsers.ubuntu('Desktop'),
+      connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 0,
+      keepAliveIntervalMs: 10000,
     });
 
     this.sock.ev.on('creds.update', saveCreds);
