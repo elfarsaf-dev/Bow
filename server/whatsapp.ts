@@ -1,6 +1,7 @@
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers } from '@whiskeysockets/baileys';
+import { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import { storage } from './storage';
+import pino from 'pino';
 
 export type BotState = "connecting" | "connected" | "qr" | "disconnected";
 
@@ -9,6 +10,8 @@ export interface BotStatus {
   qr?: string;
   user?: { id: string; name?: string };
 }
+
+const logger = pino({ level: 'silent' });
 
 class WhatsAppBot {
   private sock: ReturnType<typeof makeWASocket> | null = null;
@@ -19,20 +22,31 @@ class WhatsAppBot {
 
     this.status.state = 'connecting';
     this.sock = makeWASocket({
-      auth: state,
-      printQRInTerminal: true,
-      browser: Browsers.ubuntu('Desktop'),
+      auth: {
+        creds: state.creds,
+        keys: makeCacheableSignalKeyStore(state.keys, logger),
+      },
+      printQRInTerminal: false,
+      browser: Browsers.ubuntu('Chrome'),
       connectTimeoutMs: 60000,
       defaultQueryTimeoutMs: 0,
-      keepAliveIntervalMs: 10000,
+      keepAliveIntervalMs: 30000,
+      generateHighQualityLinkPreview: true,
+      syncFullHistory: false,
+      markOnlineOnConnect: true,
+      logger,
+      retryRequestDelayMs: 5000,
     });
 
-    this.sock.ev.on('creds.update', saveCreds);
+    this.sock.ev.on('creds.update', async () => {
+      await saveCreds();
+    });
 
     this.sock.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect, qr } = update;
       
       if (qr) {
+        console.log('New QR Code generated');
         try {
           this.status.qr = await QRCode.toDataURL(qr);
         } catch (e) {
@@ -43,18 +57,19 @@ class WhatsAppBot {
 
       if (connection === 'close') {
         const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
+        const reason = (lastDisconnect?.error as any)?.data?.reason;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-        console.log('connection closed due to ', lastDisconnect?.error, ', reconnecting ', shouldReconnect);
+        console.log(`Connection closed. Status: ${statusCode}, Reason: ${reason}, Reconnecting: ${shouldReconnect}`);
         
         this.status.state = 'disconnected';
         this.status.qr = undefined;
         this.status.user = undefined;
 
         if (shouldReconnect) {
-          this.start();
+          setTimeout(() => this.start(), 5000);
         }
       } else if (connection === 'open') {
-        console.log('opened connection');
+        console.log('WhatsApp connection opened successfully');
         this.status.state = 'connected';
         this.status.qr = undefined;
         this.status.user = {

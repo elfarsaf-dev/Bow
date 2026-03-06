@@ -28,7 +28,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllUsers(): Promise<User[]> {
-    return await db.select().from(users);
+    try {
+      return await db.select().from(users);
+    } catch (error) {
+      console.error("Database Error in getAllUsers:", error);
+      return [];
+    }
   }
 
   async incrementDownload(whatsappId: string): Promise<void> {
